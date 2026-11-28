@@ -1,22 +1,54 @@
 require("dotenv").config();
 
-const path = require("path");
-const express = require("express");
+const { createApp } = require("./app");
+const { pool, verifyDatabase } = require("./config/database");
 
-const app = express();
-const port = process.env.PORT || 3000;
+function validateEnvironment() {
+    const required = ["DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME", "SESSION_SECRET"];
+    const missing = required.filter((name) => !process.env[name]);
+    if (missing.length) {
+        throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
+    }
+    if (process.env.SESSION_SECRET.length < 32) {
+        throw new Error("SESSION_SECRET must contain at least 32 characters.");
+    }
+}
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(express.static(path.join(__dirname, "..", "public")));
+async function startServer() {
+    validateEnvironment();
+    await verifyDatabase();
 
-app.get("/api/health", (_request, response) => {
-    response.json({ status: "ok" });
-});
+    const app = createApp({ pool });
+    await app.locals.sessionStore.onReady();
+    const host = process.env.HOST || "127.0.0.1";
+    const port = Number(process.env.PORT || 3000);
+    const server = app.listen(port, host, () => {
+        console.log(`Server listening on http://${host}:${port}`);
+    });
 
-app.use("/api/auth", require("./routes/auth"));
-app.use("/api/applications", require("./routes/applications"));
+    const shutdown = () => {
+        server.close(async () => {
+            try {
+                await app.locals.sessionStore.close();
+                await pool.end();
+                process.exit(0);
+            } catch (error) {
+                console.error("Shutdown failed:", error.code || error.name || "Error");
+                process.exit(1);
+            }
+        });
+    };
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+    return server;
+}
 
-app.listen(port, () => {
-    console.log(`Server listening on http://localhost:${port}`);
-});
+if (require.main === module) {
+    startServer().catch(async (error) => {
+        console.error("Server startup failed:", error.code || error.message || error.name || "Startup error");
+        await pool.end().catch(() => {});
+        process.exitCode = 1;
+    });
+}
+
+module.exports = { startServer, validateEnvironment };

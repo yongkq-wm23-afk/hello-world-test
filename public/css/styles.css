@@ -28,7 +28,68 @@ label {
 }
 
 input,
+select,
 button {
     padding: 0.75rem;
     font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+.message-error {
+    color: #a12622;
+}
+
+.dashboard {
+    max-width: 1200px;
+    text-align: left;
+}
+
+.dashboard h1,
+.dashboard > #form-message {
+    text-align: center;
+}
+
+.dashboard section {
+    margin-top: 2rem;
+    padding: 1.25rem;
+    background: #fff;
+    border-radius: 6px;
+}
+
+.dashboard form {
+    margin: 1rem 0;
+}
+
+.filters {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    align-items: end;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+th,
+td {
+    padding: 0.65rem;
+    border-bottom: 1px solid #dfe3e8;
+    white-space: nowrap;
+}
+
+td button {
+    margin-right: 0.35rem;
+}
+
+.logout-button {
+    display: block;
+    margin: 0 auto;
 }

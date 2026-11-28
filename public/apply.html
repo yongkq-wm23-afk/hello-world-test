@@ -11,14 +11,23 @@
         <h1>Application</h1>
         <form id="application-form">
             <label>
-                Name
-                <input type="text" name="name" required>
+                Student name
+                <input type="text" name="student_name" maxlength="255" required>
+            </label>
+            <label>
+                Programme
+                <input type="text" name="programme" maxlength="255" required>
             </label>
             <label>
                 Email
-                <input type="email" name="email" required>
+                <input type="email" name="email" maxlength="254" required>
+            </label>
+            <label>
+                Phone number
+                <input type="tel" name="phone" maxlength="32" required>
             </label>
             <button type="submit">Submit</button>
+            <p id="form-message" role="status" aria-live="polite"></p>
         </form>
     </main>
     <script src="/js/main.js"></script>
