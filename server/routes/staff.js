@@ -17,7 +17,7 @@ function createStaffRouter(pool) {
 
     router.get("/", requireAuth(pool), requireRole("admin"), asyncRoute(async (_request, response) => {
         const [staff] = await pool.execute(
-            "SELECT id, name, email, is_active, created_at FROM users WHERE role = 'staff' ORDER BY name"
+            "SELECT user_id AS id, username, full_name AS name, is_active, created_at FROM users WHERE role = 'staff' ORDER BY full_name"
         );
         return response.json({ staff });
     }));
@@ -29,17 +29,17 @@ function createStaffRouter(pool) {
         const passwordHash = await bcrypt.hash(value.password, 12);
         try {
             const [result] = await pool.execute(
-                "INSERT INTO users (name, email, password_hash, role, is_active) VALUES (?, ?, ?, 'staff', 1)",
-                [value.name, value.email.toLowerCase(), passwordHash]
+                "INSERT INTO users (username, full_name, password_hash, role, is_active) VALUES (?, ?, ?, 'staff', 1)",
+                [value.username, value.full_name, passwordHash]
             );
             const [rows] = await pool.execute(
-                "SELECT id, name, email, is_active, created_at FROM users WHERE id = ? LIMIT 1",
+                "SELECT user_id AS id, username, full_name AS name, is_active, created_at FROM users WHERE user_id = ? LIMIT 1",
                 [result.insertId]
             );
             return response.status(201).json({ staff: rows[0] });
         } catch (error) {
             if (error.code === "ER_DUP_ENTRY") {
-                return response.status(409).json({ error: "An account with that email already exists." });
+                return response.status(409).json({ error: "An account with that username already exists." });
             }
             throw error;
         }
@@ -53,25 +53,25 @@ function createStaffRouter(pool) {
         const { value, errors } = validateStaff(request.body, { partial: true });
         if (Object.keys(errors).length) return validationResponse(response, errors);
 
-        const fields = ["name", "email"];
+        const fields = ["full_name", "username"];
         const updates = fields.filter((field) => Object.prototype.hasOwnProperty.call(value, field));
         if (!updates.length) return validationResponse(response, { body: "No editable fields supplied." });
         const setClause = updates.map((field) => `${field} = ?`).join(", ");
-        const values = updates.map((field) => field === "email" ? value[field].toLowerCase() : value[field]);
+        const values = updates.map((field) => value[field]);
         try {
-            const [result] = await pool.execute(
-                `UPDATE users SET ${setClause} WHERE id = ? AND role = 'staff'`,
+            await pool.execute(
+                `UPDATE users SET ${setClause} WHERE user_id = ? AND role = 'staff'`,
                 [...values, id]
             );
-            if (result.affectedRows === 0) return response.status(404).json({ error: "Staff account not found." });
             const [rows] = await pool.execute(
-                "SELECT id, name, email, is_active, created_at FROM users WHERE id = ? LIMIT 1",
+                "SELECT user_id AS id, username, full_name AS name, is_active, created_at FROM users WHERE user_id = ? AND role = 'staff' LIMIT 1",
                 [id]
             );
+            if (!rows[0]) return response.status(404).json({ error: "Staff account not found." });
             return response.json({ staff: rows[0] });
         } catch (error) {
             if (error.code === "ER_DUP_ENTRY") {
-                return response.status(409).json({ error: "An account with that email already exists." });
+                return response.status(409).json({ error: "An account with that username already exists." });
             }
             throw error;
         }
@@ -85,11 +85,15 @@ function createStaffRouter(pool) {
         if (!request.body || typeof request.body.isActive !== "boolean") {
             return validationResponse(response, { isActive: "A boolean is required." });
         }
-        const [result] = await pool.execute(
-            "UPDATE users SET is_active = ? WHERE id = ? AND role = 'staff'",
+        await pool.execute(
+            "UPDATE users SET is_active = ? WHERE user_id = ? AND role = 'staff'",
             [request.body.isActive ? 1 : 0, id]
         );
-        if (result.affectedRows === 0) return response.status(404).json({ error: "Staff account not found." });
+        const [rows] = await pool.execute(
+            "SELECT user_id FROM users WHERE user_id = ? AND role = 'staff' LIMIT 1",
+            [id]
+        );
+        if (!rows[0]) return response.status(404).json({ error: "Staff account not found." });
         return response.json({ id, isActive: request.body.isActive });
     }));
 
@@ -103,11 +107,15 @@ function createStaffRouter(pool) {
             return validationResponse(response, { password: "Password must be at least 12 characters and no more than 72 bytes." });
         }
         const passwordHash = await bcrypt.hash(password, 12);
-        const [result] = await pool.execute(
-            "UPDATE users SET password_hash = ? WHERE id = ? AND role = 'staff'",
+        await pool.execute(
+            "UPDATE users SET password_hash = ? WHERE user_id = ? AND role = 'staff'",
             [passwordHash, id]
         );
-        if (result.affectedRows === 0) return response.status(404).json({ error: "Staff account not found." });
+        const [rows] = await pool.execute(
+            "SELECT user_id FROM users WHERE user_id = ? AND role = 'staff' LIMIT 1",
+            [id]
+        );
+        if (!rows[0]) return response.status(404).json({ error: "Staff account not found." });
         return response.status(204).end();
     }));
 

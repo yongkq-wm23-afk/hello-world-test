@@ -7,51 +7,90 @@ const { createApp } = require("../server/app");
 const users = [];
 const students = [];
 let nextUserId = 1;
-let nextStudentId = 1;
+
+function staffApiRow(user) {
+    return {
+        id: user.user_id,
+        username: user.username,
+        name: user.full_name,
+        is_active: user.is_active,
+        created_at: user.created_at
+    };
+}
+
+function applicationApiRow(student) {
+    return {
+        id: student.student_id,
+        reference_id: student.student_id,
+        student_name: student.student_name,
+        programme: student.programme,
+        email: student.email,
+        phone: student.phone,
+        application_date: student.application_date,
+        status: student.application_status
+    };
+}
 
 const pool = {
     async execute(sql, values = []) {
-        if (sql.includes("FROM users WHERE id = ?")) {
-            const user = users.find((item) => item.id === Number(values[0]));
-            return [[user].filter(Boolean), []];
+        if (sql.includes("FROM users WHERE user_id = ? AND role = 'staff'")) {
+            const user = users.find((item) => item.user_id === Number(values[0]) && item.role === "staff");
+            return [[user ? staffApiRow(user) : undefined].filter(Boolean), []];
         }
-        if (sql.includes("FROM users WHERE email = ?")) {
-            const user = users.find((item) => item.email === values[0]);
-            return [[user].filter(Boolean), []];
+        if (sql.includes("FROM users WHERE user_id = ?")) {
+            const user = users.find((item) => item.user_id === Number(values[0]));
+            return [[user ? {
+                id: user.user_id,
+                username: user.username,
+                name: user.full_name,
+                role: user.role,
+                is_active: user.is_active
+            } : undefined].filter(Boolean), []];
+        }
+        if (sql.includes("FROM users WHERE username = ?")) {
+            const user = users.find((item) => item.username === values[0]);
+            return [[user ? {
+                id: user.user_id,
+                username: user.username,
+                name: user.full_name,
+                password_hash: user.password_hash,
+                role: user.role,
+                is_active: user.is_active
+            } : undefined].filter(Boolean), []];
         }
         if (sql.includes("FROM users WHERE role = 'staff'")) {
-            return [users.filter((item) => item.role === "staff").map(publicStaff), []];
+            return [users.filter((item) => item.role === "staff").map(staffApiRow), []];
         }
         if (sql.startsWith("INSERT INTO users")) {
-            if (users.some((item) => item.email === values[1])) {
-                const error = new Error("Duplicate email");
+            if (users.some((item) => item.username === values[0])) {
+                const error = new Error("Duplicate username");
                 error.code = "ER_DUP_ENTRY";
                 throw error;
             }
             const user = {
-                id: nextUserId++,
-                name: values[0],
-                email: values[1],
+                user_id: nextUserId++,
+                username: values[0],
+                full_name: values[1],
                 password_hash: values[2],
                 role: "staff",
                 is_active: 1,
                 created_at: new Date()
             };
             users.push(user);
-            return [{ insertId: user.id, affectedRows: 1 }, []];
+            return [{ insertId: user.user_id, affectedRows: 1 }, []];
         }
         if (sql.startsWith("UPDATE users SET is_active")) {
-            const user = users.find((item) => item.id === Number(values[1]) && item.role === "staff");
+            const user = users.find((item) => item.user_id === Number(values[1]) && item.role === "staff");
             if (user) user.is_active = values[0];
             return [{ affectedRows: user ? 1 : 0 }, []];
         }
         if (sql.startsWith("UPDATE users SET password_hash")) {
-            const user = users.find((item) => item.id === Number(values[1]) && item.role === "staff");
+            const user = users.find((item) => item.user_id === Number(values[1]) && item.role === "staff");
             if (user) user.password_hash = values[0];
             return [{ affectedRows: user ? 1 : 0 }, []];
         }
         if (sql.startsWith("UPDATE users SET")) {
-            const user = users.find((item) => item.id === Number(values[values.length - 1]) && item.role === "staff");
+            const user = users.find((item) => item.user_id === Number(values[values.length - 1]) && item.role === "staff");
             if (!user) return [{ affectedRows: 0 }, []];
             const fields = sql.slice(sql.indexOf("SET ") + 4, sql.indexOf(" WHERE")).split(", ");
             fields.forEach((field, index) => {
@@ -61,51 +100,52 @@ const pool = {
             return [{ affectedRows: 1 }, []];
         }
         if (sql.startsWith("INSERT INTO students")) {
-            if (students.some((item) => item.reference_id === values[0])) {
-                const error = new Error("Duplicate reference");
+            if (students.some((item) => item.student_id === values[0])) {
+                const error = new Error("Duplicate student ID");
                 error.code = "ER_DUP_ENTRY";
                 throw error;
             }
-            const student = {
-                id: nextStudentId++,
-                reference_id: values[0],
+            students.push({
+                student_id: values[0],
                 student_name: values[1],
                 programme: values[2],
                 email: values[3],
                 phone: values[4],
                 application_date: values[5],
-                status: values[6]
-            };
-            students.push(student);
-            return [{ insertId: student.id, affectedRows: 1 }, []];
+                application_status: values[6],
+                created_by: values[7],
+                updated_by: values[8]
+            });
+            return [{ affectedRows: 1 }, []];
         }
         if (sql.startsWith("DELETE FROM students")) {
-            const index = students.findIndex((item) => item.id === Number(values[0]));
+            const index = students.findIndex((item) => item.student_id === values[0]);
             if (index < 0) return [{ affectedRows: 0 }, []];
             students.splice(index, 1);
             return [{ affectedRows: 1 }, []];
         }
-        if (sql.includes("FROM students WHERE id = ?")) {
-            const student = students.find((item) => item.id === Number(values[0]));
-            return [[student].filter(Boolean), []];
+        if (sql.includes("FROM students WHERE student_id = ?")) {
+            const student = students.find((item) => item.student_id === values[0]);
+            return [[student ? applicationApiRow(student) : undefined].filter(Boolean), []];
         }
-        if (sql.startsWith("SELECT id, reference_id") && sql.includes("FROM students")) {
+        if (sql.startsWith("SELECT student_id AS id") && sql.includes("FROM students")) {
             let rows = [...students];
-            if (sql.includes("status = ?")) {
+            if (sql.includes("application_status = ?")) {
                 const status = values.shift();
-                rows = rows.filter((item) => item.status === status);
+                rows = rows.filter((item) => item.application_status === status);
             }
             if (sql.includes("student_name LIKE")) {
                 const term = values[0].replace(/%/g, "").toLowerCase();
                 rows = rows.filter((item) =>
-                    [item.student_name, item.programme, item.email, item.reference_id]
-                        .some((value) => value.toLowerCase().includes(term))
+                    [item.student_name, item.programme, item.email, item.student_id]
+                        .some((value) => String(value || "").toLowerCase().includes(term))
                 );
             }
-            return [rows, []];
+            return [rows.map(applicationApiRow), []];
         }
         if (sql.startsWith("UPDATE students SET")) {
-            const student = students.find((item) => item.id === Number(values[values.length - 1]));
+            const studentId = values[values.length - 1];
+            const student = students.find((item) => item.student_id === studentId);
             if (!student) return [{ affectedRows: 0 }, []];
             const fields = sql.slice(sql.indexOf("SET ") + 4, sql.indexOf(" WHERE")).split(", ");
             fields.forEach((field, index) => {
@@ -116,16 +156,6 @@ const pool = {
         throw new Error(`Unexpected SQL in API test: ${sql}`);
     }
 };
-
-function publicStaff(user) {
-    return {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        is_active: user.is_active,
-        created_at: user.created_at
-    };
-}
 
 function makeClient(baseUrl) {
     let cookie = "";
@@ -150,9 +180,9 @@ function makeClient(baseUrl) {
             if (path === "/api/auth/login" && result && result.csrfToken) csrfToken = result.csrfToken;
             return { response, result };
         },
-        async login(email, password) {
+        async login(username, password) {
             await this.request("GET", "/api/auth/csrf");
-            return this.request("POST", "/api/auth/login", { email, password });
+            return this.request("POST", "/api/auth/login", { username, password });
         }
     };
 }
@@ -164,20 +194,19 @@ before(async () => {
     users.length = 0;
     students.length = 0;
     nextUserId = 1;
-    nextStudentId = 1;
     users.push({
-        id: nextUserId++,
-        name: "Test Admin",
-        email: "admin@example.test",
+        user_id: nextUserId++,
+        username: "adminuser",
+        full_name: "Test Admin",
         password_hash: await bcrypt.hash("correct-admin-password", 4),
         role: "admin",
         is_active: 1,
         created_at: new Date()
     });
     users.push({
-        id: nextUserId++,
-        name: "Test Staff",
-        email: "staff@example.test",
+        user_id: nextUserId++,
+        username: "staffuser",
+        full_name: "Test Staff",
         password_hash: await bcrypt.hash("correct-staff-password", 4),
         role: "staff",
         is_active: 1,
@@ -218,12 +247,15 @@ test("public application, staff permissions, admin CRUD, and inactive-account re
         phone: "+1 555 555 1212"
     });
     assert.equal(submitted.response.status, 201);
-    assert.match(submitted.result.application.referenceId, /^APP-\d{8}-[A-F0-9]{10}$/);
+    assert.match(submitted.result.application.referenceId, /^APP[A-F0-9]{17}$/);
+    assert.ok(submitted.result.application.referenceId.length <= 20);
     assert.equal(submitted.result.application.status, "Pending");
     assert.equal("email" in submitted.result.application, false);
+    assert.equal(students[0].created_by, null);
+    assert.equal(students[0].updated_by, null);
 
     const staff = makeClient(baseUrl);
-    const staffLogin = await staff.login("staff@example.test", "correct-staff-password");
+    const staffLogin = await staff.login("staffuser", "correct-staff-password");
     assert.equal(staffLogin.response.status, 200);
     assert.equal(staffLogin.result.user.role, "staff");
     const staffList = await staff.request("GET", "/api/applications");
@@ -238,12 +270,15 @@ test("public application, staff permissions, admin CRUD, and inactive-account re
     });
     assert.equal(staffAdd.response.status, 201);
     const applicationId = staffAdd.result.application.id;
+    assert.equal(applicationId.length, 20);
+    assert.equal(students[1].created_by, 2);
     assert.equal((await staff.request("GET", `/api/applications/${applicationId}`)).response.status, 200);
     const staffEdit = await staff.request("PUT", `/api/applications/${applicationId}`, {
         status: "Under Review"
     });
     assert.equal(staffEdit.response.status, 200);
     assert.equal(staffEdit.result.application.status, "Under Review");
+    assert.equal(students[1].updated_by, 2);
     const filtered = await staff.request("GET", "/api/applications?status=Under%20Review&search=Mathematics");
     assert.equal(filtered.response.status, 200);
     assert.equal(filtered.result.applications.length, 1);
@@ -251,32 +286,32 @@ test("public application, staff permissions, admin CRUD, and inactive-account re
     assert.equal((await staff.request("GET", "/api/staff")).response.status, 403);
 
     const admin = makeClient(baseUrl);
-    const adminLogin = await admin.login("admin@example.test", "correct-admin-password");
+    const adminLogin = await admin.login("adminuser", "correct-admin-password");
     assert.equal(adminLogin.response.status, 200);
     const createdStaff = await admin.request("POST", "/api/staff", {
-        name: "Managed Staff",
-        email: "managed@example.test",
+        full_name: "Managed Staff",
+        username: "manageduser",
         password: "managed-staff-password"
     });
     assert.equal(createdStaff.response.status, 201);
     const managedId = createdStaff.result.staff.id;
     const editedStaff = await admin.request("PUT", `/api/staff/${managedId}`, {
-        name: "Managed Staff Updated"
+        full_name: "Managed Staff Updated"
     });
     assert.equal(editedStaff.response.status, 200);
     assert.equal(editedStaff.result.staff.name, "Managed Staff Updated");
     const managedSession = makeClient(baseUrl);
-    assert.equal((await managedSession.login("managed@example.test", "managed-staff-password")).response.status, 200);
+    assert.equal((await managedSession.login("manageduser", "managed-staff-password")).response.status, 200);
     assert.equal((await admin.request("PUT", `/api/staff/${managedId}/password`, {
         password: "new-managed-staff-password"
     })).response.status, 204);
-    assert.equal((await makeClient(baseUrl).login("managed@example.test", "managed-staff-password")).response.status, 401);
-    assert.equal((await makeClient(baseUrl).login("managed@example.test", "new-managed-staff-password")).response.status, 200);
+    assert.equal((await makeClient(baseUrl).login("manageduser", "managed-staff-password")).response.status, 401);
+    assert.equal((await makeClient(baseUrl).login("manageduser", "new-managed-staff-password")).response.status, 200);
     const staffStatus = await admin.request("PATCH", `/api/staff/${managedId}/status`, { isActive: false });
     assert.equal(staffStatus.response.status, 200);
     const inactiveLogin = makeClient(baseUrl);
     assert.equal((await managedSession.request("GET", "/api/applications")).response.status, 401);
-    assert.equal((await inactiveLogin.login("managed@example.test", "new-managed-staff-password")).response.status, 401);
+    assert.equal((await inactiveLogin.login("manageduser", "new-managed-staff-password")).response.status, 401);
 
     const deleted = await admin.request("DELETE", `/api/applications/${applicationId}`);
     assert.equal(deleted.response.status, 204);

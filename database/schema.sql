@@ -1,33 +1,24 @@
--- Canonical MySQL 8 schema for new installations only.
--- CREATE TABLE IF NOT EXISTS does not change existing tables. Compare SHOW CREATE
--- TABLE users/students with the required columns before applying to an existing DB.
-
-CREATE TABLE IF NOT EXISTS users (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    name VARCHAR(255) NOT NULL,
-    email VARCHAR(254) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    role ENUM('admin', 'staff') NOT NULL DEFAULT 'staff',
-    is_active TINYINT(1) NOT NULL DEFAULT 1,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    UNIQUE KEY uq_users_email (email)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS students (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    reference_id VARCHAR(32) NOT NULL,
-    student_name VARCHAR(255) NOT NULL,
-    programme VARCHAR(255) NOT NULL,
-    email VARCHAR(254) NOT NULL,
-    phone VARCHAR(32) NOT NULL,
-    application_date DATETIME NOT NULL,
-    status ENUM('Pending', 'Under Review', 'Approved', 'Rejected') NOT NULL DEFAULT 'Pending',
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    UNIQUE KEY uq_students_reference_id (reference_id),
-    KEY idx_students_status_date (status, application_date),
-    KEY idx_students_email (email)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- Reference only: this application uses the existing uni_db tables.
+-- Do not run DDL from this file. No database or table creation/migration is
+-- required for the supplied schema.
+--
+-- users:
+--   user_id INT UNSIGNED PRIMARY KEY AUTO_INCREMENT
+--   username VARCHAR(50) UNIQUE NOT NULL
+--   full_name VARCHAR(100) NOT NULL
+--   password_hash VARCHAR(255) NOT NULL
+--   role ENUM('admin','staff') DEFAULT 'staff'
+--   is_active TINYINT(1) DEFAULT 1
+--   created_at TIMESTAMP, updated_at TIMESTAMP
+--
+-- students:
+--   student_id VARCHAR(20) PRIMARY KEY
+--   student_name VARCHAR(100) NOT NULL
+--   programme VARCHAR(100) NOT NULL
+--   email VARCHAR(150) NOT NULL
+--   phone VARCHAR(30) NULL
+--   application_status ENUM('Pending','Under Review','Approved','Rejected')
+--   application_date DATE NOT NULL
+--   created_by INT UNSIGNED NULL REFERENCES users(user_id) ON DELETE SET NULL
+--   updated_by INT UNSIGNED NULL REFERENCES users(user_id) ON DELETE SET NULL
+--   created_at TIMESTAMP, updated_at TIMESTAMP

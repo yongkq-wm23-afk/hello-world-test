@@ -29,10 +29,10 @@
             </form>
             <form id="application-form">
                 <h3>Add student application</h3>
-                <label>Student name <input name="student_name" maxlength="255" required></label>
-                <label>Programme <input name="programme" maxlength="255" required></label>
-                <label>Email <input name="email" type="email" maxlength="254" required></label>
-                <label>Phone <input name="phone" type="tel" maxlength="32" required></label>
+                <label>Student name <input name="student_name" maxlength="100" required></label>
+                <label>Programme <input name="programme" maxlength="100" required></label>
+                <label>Email <input name="email" type="email" maxlength="150" required></label>
+                <label>Phone <input name="phone" type="tel" maxlength="30"></label>
                 <button type="submit">Add application</button>
             </form>
             <div class="table-wrap">
@@ -46,14 +46,14 @@
         <section>
             <h2>Staff accounts</h2>
             <form id="staff-form">
-                <label>Name <input name="name" maxlength="255" required></label>
-                <label>Email <input name="email" type="email" maxlength="254" required></label>
+                <label>Full name <input name="full_name" maxlength="100" required></label>
+                <label>Username <input name="username" maxlength="50" required></label>
                 <label>Initial password <input name="password" type="password" minlength="12" maxlength="72" required></label>
                 <button type="submit">Create staff account</button>
             </form>
             <div class="table-wrap">
                 <table>
-                    <thead><tr><th>Name</th><th>Email</th><th>Active</th><th>Actions</th></tr></thead>
+                    <thead><tr><th>Name</th><th>Username</th><th>Active</th><th>Actions</th></tr></thead>
                     <tbody id="staff-list"></tbody>
                 </table>
             </div>

@@ -30,17 +30,46 @@ function databaseOptions() {
 const pool = mysql.createPool(databaseOptions());
 
 const requiredColumns = {
-    users: ["id", "name", "email", "password_hash", "role", "is_active", "created_at"],
+    users: ["user_id", "username", "full_name", "password_hash", "role", "is_active", "created_at", "updated_at"],
     students: [
-        "id",
-        "reference_id",
+        "student_id",
         "student_name",
         "programme",
         "email",
         "phone",
         "application_date",
-        "status"
+        "application_status",
+        "created_by",
+        "updated_by",
+        "created_at",
+        "updated_at"
     ]
+};
+
+const requiredTypes = {
+    users: {
+        user_id: /^int(?:\(\d+\))? unsigned$/,
+        username: /^varchar\(50\)$/,
+        full_name: /^varchar\(100\)$/,
+        password_hash: /^varchar\(255\)$/,
+        role: /^enum\('admin','staff'\)$/,
+        is_active: /^tinyint\(1\)$/,
+        created_at: /^timestamp$/,
+        updated_at: /^timestamp$/
+    },
+    students: {
+        student_id: /^varchar\(20\)$/,
+        student_name: /^varchar\(100\)$/,
+        programme: /^varchar\(100\)$/,
+        email: /^varchar\(150\)$/,
+        phone: /^varchar\(30\)$/,
+        application_date: /^date$/,
+        application_status: /^enum\('pending','under review','approved','rejected'\)$/i,
+        created_by: /^int(?:\(\d+\))? unsigned$/,
+        updated_by: /^int(?:\(\d+\))? unsigned$/,
+        created_at: /^timestamp$/,
+        updated_at: /^timestamp$/
+    }
 };
 
 async function verifyDatabase() {
@@ -48,13 +77,31 @@ async function verifyDatabase() {
 
     for (const [table, required] of Object.entries(requiredColumns)) {
         const [rows] = await pool.query(`SHOW COLUMNS FROM \`${table}\``);
-        const columns = new Set(rows.map((row) => row.Field));
+        const columns = new Map(rows.map((row) => [row.Field, row]));
         const missing = required.filter((column) => !columns.has(column));
         if (missing.length > 0) {
             throw new Error(
                 `Database schema mismatch: table "${table}" is missing required columns: ${missing.join(", ")}. ` +
-                "Review database/schema.sql against the existing table before applying any migration."
+                "Check the actual table definition; the application does not modify existing tables."
             );
+        }
+
+        for (const [column, pattern] of Object.entries(requiredTypes[table])) {
+            const type = String(columns.get(column).Type).toLowerCase().replace(/\s+/g, " ").trim();
+            if (!pattern.test(type)) {
+                throw new Error(
+                    `Database schema mismatch: "${table}.${column}" has incompatible type "${type}".`
+                );
+            }
+        }
+        if (table === "students" && columns.get("phone").Null !== "YES") {
+            throw new Error('Database schema mismatch: "students.phone" must allow NULL.');
+        }
+        if (
+            table === "students" &&
+            ["created_by", "updated_by"].some((column) => columns.get(column).Null !== "YES")
+        ) {
+            throw new Error("Database schema mismatch: students.created_by and students.updated_by must allow NULL.");
         }
 
         const [indexes] = await pool.query(`SHOW INDEX FROM \`${table}\``);
@@ -63,13 +110,38 @@ async function verifyDatabase() {
             if (!uniqueColumns.has(index.Key_name)) uniqueColumns.set(index.Key_name, []);
             uniqueColumns.get(index.Key_name)[index.Seq_in_index - 1] = index.Column_name;
         }
-        const requiredUniqueColumn = table === "users" ? "email" : "reference_id";
+        const requiredUniqueColumn = table === "users" ? "username" : "student_id";
         const hasRequiredUniqueIndex = [...uniqueColumns.values()]
             .some((columns) => columns.length === 1 && columns[0] === requiredUniqueColumn);
         if (!hasRequiredUniqueIndex) {
             throw new Error(
                 `Database schema mismatch: table "${table}" needs a unique index on "${requiredUniqueColumn}". ` +
-                "Review database/schema.sql against the existing table before applying any migration."
+                "Check the actual table definition; the application does not modify existing tables."
+            );
+        }
+    }
+
+    const [foreignKeys] = await pool.execute(
+        `SELECT k.COLUMN_NAME, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, r.DELETE_RULE
+         FROM information_schema.KEY_COLUMN_USAGE k
+         JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+           ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA
+          AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME
+          AND r.TABLE_NAME = k.TABLE_NAME
+         WHERE k.TABLE_SCHEMA = ? AND k.TABLE_NAME = 'students'
+           AND k.COLUMN_NAME IN ('created_by', 'updated_by')`,
+        [process.env.DB_NAME || "uni_db"]
+    );
+    for (const column of ["created_by", "updated_by"]) {
+        const foreignKey = foreignKeys.find((row) => row.COLUMN_NAME === column);
+        if (
+            !foreignKey ||
+            foreignKey.REFERENCED_TABLE_NAME !== "users" ||
+            foreignKey.REFERENCED_COLUMN_NAME !== "user_id" ||
+            foreignKey.DELETE_RULE !== "SET NULL"
+        ) {
+            throw new Error(
+                `Database schema mismatch: students.${column} must reference users.user_id with ON DELETE SET NULL.`
             );
         }
     }

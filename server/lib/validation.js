@@ -31,15 +31,19 @@ function validateApplication(body, { partial = false, allowStatus = false } = {}
 
     const value = {};
     const fields = [
-        ["student_name", 255],
-        ["programme", 255],
-        ["email", 254],
-        ["phone", 32]
+        ["student_name", 100, true],
+        ["programme", 100, true],
+        ["email", 150, true],
+        ["phone", 30, false]
     ];
 
-    for (const [field, maxLength] of fields) {
-        const required = !partial;
+    for (const [field, maxLength, requiredOnCreate] of fields) {
+        const required = !partial && requiredOnCreate;
         if (partial && !Object.prototype.hasOwnProperty.call(body, field)) continue;
+        if (field === "phone" && (body.phone === null || (typeof body.phone === "string" && !body.phone.trim()))) {
+            value.phone = null;
+            continue;
+        }
         const text = readText(body[field], field, maxLength, errors, required);
         if (text !== undefined) value[field] = text;
     }
@@ -47,7 +51,7 @@ function validateApplication(body, { partial = false, allowStatus = false } = {}
     if (value.email && !EMAIL_PATTERN.test(value.email)) {
         errors.email = "Enter a valid email address.";
     }
-    if (value.phone && !/^[+()\d.\-\s]{6,32}$/.test(value.phone)) {
+    if (typeof value.phone === "string" && value.phone && !/^[+()\d.\-\s]{6,30}$/.test(value.phone)) {
         errors.phone = "Enter a valid phone number.";
     }
 
@@ -73,15 +77,12 @@ function validateStaff(body, { partial = false } = {}) {
     }
 
     const value = {};
-    for (const [field, maxLength] of [["name", 255], ["email", 254]]) {
+    for (const [field, maxLength] of [["full_name", 100], ["username", 50]]) {
         if (partial && !Object.prototype.hasOwnProperty.call(body, field)) continue;
         const text = readText(body[field], field, maxLength, errors, !partial);
         if (text !== undefined) value[field] = text;
     }
 
-    if (value.email && !EMAIL_PATTERN.test(value.email)) {
-        errors.email = "Enter a valid email address.";
-    }
     if (partial && Object.prototype.hasOwnProperty.call(body, "password")) {
         errors.password = "Use the password reset endpoint to change a staff password.";
     } else if (!partial) {

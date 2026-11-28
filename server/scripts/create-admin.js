@@ -42,14 +42,15 @@ function readHidden(prompt) {
 }
 
 async function createFirstAdmin() {
-    const [email, ...nameParts] = process.argv.slice(2);
-    const name = nameParts.join(" ").trim();
-    if (!email || !name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        throw new Error('Usage: npm run create-admin -- admin@example.com "Admin Name"');
+    const [inputUsername, ...nameParts] = process.argv.slice(2);
+    const username = inputUsername && inputUsername.trim();
+    const fullName = nameParts.join(" ").trim();
+    if (!username || username.length > 50 || !fullName || fullName.length > 100) {
+        throw new Error('Usage: npm run create-admin -- adminusername "Admin Full Name"');
     }
 
     await verifyDatabase();
-    const [admins] = await pool.execute("SELECT id FROM users WHERE role = 'admin' LIMIT 1");
+    const [admins] = await pool.execute("SELECT user_id FROM users WHERE role = 'admin' LIMIT 1");
     if (admins.length) throw new Error("An admin account already exists; this script only creates the first admin.");
 
     const password = await readHidden("New admin password (12-72 bytes): ");
@@ -61,8 +62,8 @@ async function createFirstAdmin() {
 
     const passwordHash = await bcrypt.hash(password, 12);
     await pool.execute(
-        "INSERT INTO users (name, email, password_hash, role, is_active) VALUES (?, ?, ?, 'admin', 1)",
-        [name, email.trim().toLowerCase(), passwordHash]
+        "INSERT INTO users (username, full_name, password_hash, role, is_active) VALUES (?, ?, ?, 'admin', 1)",
+        [username.trim(), fullName, passwordHash]
     );
     console.log("First admin account created.");
 }

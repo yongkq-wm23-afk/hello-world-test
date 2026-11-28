@@ -12,7 +12,7 @@ Node.js/Express backend for the existing HTML/CSS/JavaScript site, using MySQL o
    node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
 
-4. Make sure the configured MySQL account can connect to `uni_db`. Review `database/schema.sql` against the real `SHOW CREATE TABLE users` and `SHOW CREATE TABLE students` output before applying it. The SQL only creates missing tables; it does not alter existing tables or records.
+4. Make sure the configured MySQL account can connect to the existing `uni_db` database. No table creation or migration is required for the supplied schema.
 5. Install and start:
 
    ```sh
@@ -34,7 +34,7 @@ For encrypted MySQL connections set `DB_SSL=true`. Certificate verification is a
 Create the first administrator from an interactive terminal after database setup:
 
 ```sh
-npm run create-admin -- admin@example.com "University Admin"
+npm run create-admin -- adminusername "University Admin"
 ```
 
 The password is entered without echoing and bcrypt-hashed before storage. The script refuses to create another admin once one exists. There is no public staff registration. Admins create and manage staff from the admin dashboard; passwords are never returned by the API.
@@ -50,9 +50,9 @@ Application statuses are `Pending`, `Under Review`, `Approved`, and `Rejected`. 
 
 ## Database schema contract / migrations
 
-The backend validates that `users` has `id`, `name`, `email`, `password_hash`, `role`, and `is_active`, and that `students` has `id`, `reference_id`, `student_name`, `programme`, `email`, `phone`, `application_date`, and `status`. The canonical new-install DDL is in `database/schema.sql`; the session store creates its own `sessions` table.
+The backend maps directly to the existing schema: `users.user_id`, `username`, `full_name`, `password_hash`, `role`, and `is_active`; `students.student_id`, `student_name`, `programme`, `email`, `phone`, `application_date`, `application_status`, `created_by`, and `updated_by`. `student_id` is also the public application reference and is generated as 20 characters or fewer. Authenticated application creation and edits write `users.user_id` to the corresponding audit columns; public submissions write `NULL`.
 
-The actual RDS table definitions were not available during implementation. If either existing table differs, startup and `npm run db:check` report missing required columns and stop. No alteration migration was generated or run against RDS: mapping an unknown legacy schema or adding non-null columns could damage or misrepresent existing data. Provide the actual `SHOW CREATE TABLE` definitions to prepare a reviewed, non-destructive migration before deployment.
+Startup and `npm run db:check` validate required column names and types, unique keys, nullable audit columns, and both `ON DELETE SET NULL` foreign keys. [database/schema.sql](./database/schema.sql) is reference documentation only; it contains no DDL. The supplied RDS schema is compatible, so no migration is needed or generated. The session store uses its own `sessions` table.
 
 ## Nginx example
 

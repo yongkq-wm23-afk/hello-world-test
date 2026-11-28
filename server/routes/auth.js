@@ -18,19 +18,19 @@ function createAuthRouter(pool) {
     });
 
     router.post("/login", requireCsrf, asyncRoute(async (request, response) => {
-        const { email, password } = request.body || {};
+        const { username, password } = request.body || {};
         if (
-            typeof email !== "string" ||
+            typeof username !== "string" ||
             typeof password !== "string" ||
-            email.length > 254 ||
-            password.length > 72
+            username.length > 50 ||
+            Buffer.byteLength(password, "utf8") > 72
         ) {
-            return response.status(400).json({ error: "Enter a valid email and password." });
+            return response.status(400).json({ error: "Enter a valid username and password." });
         }
 
         const [rows] = await pool.execute(
-            "SELECT id, name, email, password_hash, role, is_active FROM users WHERE email = ? LIMIT 1",
-            [email.trim().toLowerCase()]
+            "SELECT user_id AS id, username, full_name AS name, password_hash, role, is_active FROM users WHERE username = ? LIMIT 1",
+            [username.trim()]
         );
         const account = rows[0];
         const passwordMatches = account && account.password_hash
@@ -38,7 +38,7 @@ function createAuthRouter(pool) {
             : false;
 
         if (!account || Number(account.is_active) !== 1 || !passwordMatches || !["admin", "staff"].includes(account.role)) {
-            return response.status(401).json({ error: "Invalid email or password." });
+            return response.status(401).json({ error: "Invalid username or password." });
         }
 
         await new Promise((resolve, reject) => {
@@ -47,7 +47,7 @@ function createAuthRouter(pool) {
         request.session.user = {
             id: account.id,
             name: account.name,
-            email: account.email,
+            username: account.username,
             role: account.role
         };
         request.session.csrfToken = createCsrfToken();

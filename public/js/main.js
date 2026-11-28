@@ -44,6 +44,7 @@ function escapeHtml(value) {
 }
 
 function formatDate(value) {
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
 }
@@ -107,8 +108,8 @@ if (dashboard) {
                 <td>${escapeHtml(formatDate(application.application_date))}</td>
                 <td>${escapeHtml(application.status)}</td>
                 <td>
-                    <button type="button" data-edit-application="${Number(application.id)}">Edit</button>
-                    ${role === "admin" ? `<button type="button" data-delete-application="${Number(application.id)}">Delete</button>` : ""}
+                    <button type="button" data-edit-application="${escapeHtml(application.id)}">Edit</button>
+                    ${role === "admin" ? `<button type="button" data-delete-application="${escapeHtml(application.id)}">Delete</button>` : ""}
                 </td>
             </tr>`).join("");
     }
@@ -119,7 +120,7 @@ if (dashboard) {
         body.innerHTML = result.staff.map((staff) => `
             <tr>
                 <td>${escapeHtml(staff.name)}</td>
-                <td>${escapeHtml(staff.email)}</td>
+                <td>${escapeHtml(staff.username)}</td>
                 <td>${Number(staff.is_active) === 1 ? "Active" : "Inactive"}</td>
                 <td>
                     <button type="button" data-edit-staff="${Number(staff.id)}">Edit</button>
@@ -176,8 +177,8 @@ if (dashboard) {
         const target = event.target;
         try {
             if (target.matches("[data-edit-application]")) {
-                const id = Number(target.dataset.editApplication);
-                const current = applications.find((item) => Number(item.id) === id);
+                const id = target.dataset.editApplication;
+                const current = applications.find((item) => String(item.id) === id);
                 if (!current) return;
                 const student_name = window.prompt("Student name", current.student_name);
                 if (student_name === null) return;
@@ -185,11 +186,11 @@ if (dashboard) {
                 if (programme === null) return;
                 const email = window.prompt("Email", current.email);
                 if (email === null) return;
-                const phone = window.prompt("Phone", current.phone);
+                const phone = window.prompt("Phone", current.phone || "");
                 if (phone === null) return;
                 const status = window.prompt("Status: Pending, Under Review, Approved, Rejected", current.status);
                 if (status === null) return;
-                await apiRequest(`/api/applications/${id}`, {
+                await apiRequest(`/api/applications/${encodeURIComponent(id)}`, {
                     method: "PUT",
                     body: JSON.stringify({ student_name, programme, email, phone, status })
                 });
@@ -197,7 +198,7 @@ if (dashboard) {
                 showMessage("Application updated.");
             } else if (target.matches("[data-delete-application]")) {
                 if (!window.confirm("Delete this application?")) return;
-                await apiRequest(`/api/applications/${Number(target.dataset.deleteApplication)}`, { method: "DELETE" });
+                await apiRequest(`/api/applications/${encodeURIComponent(target.dataset.deleteApplication)}`, { method: "DELETE" });
                 await loadApplications();
                 showMessage("Application deleted.");
             } else if (target.matches("[data-edit-staff]")) {
@@ -205,11 +206,14 @@ if (dashboard) {
                 const result = await apiRequest("/api/staff");
                 const current = result.staff.find((item) => Number(item.id) === id);
                 if (!current) return;
-                const name = window.prompt("Staff name", current.name);
+                const name = window.prompt("Staff full name", current.name);
                 if (name === null) return;
-                const email = window.prompt("Staff email", current.email);
-                if (email === null) return;
-                await apiRequest(`/api/staff/${id}`, { method: "PUT", body: JSON.stringify({ name, email }) });
+                const username = window.prompt("Staff username", current.username);
+                if (username === null) return;
+                await apiRequest(`/api/staff/${id}`, {
+                    method: "PUT",
+                    body: JSON.stringify({ full_name: name, username })
+                });
                 await loadStaff();
                 showMessage("Staff account updated.");
             } else if (target.matches("[data-toggle-staff]")) {

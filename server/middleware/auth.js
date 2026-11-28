@@ -8,7 +8,7 @@ function requireAuth(pool) {
 
         try {
             const [rows] = await pool.execute(
-                "SELECT id, name, email, role, is_active FROM users WHERE id = ? LIMIT 1",
+                "SELECT user_id AS id, username, full_name AS name, role, is_active FROM users WHERE user_id = ? LIMIT 1",
                 [request.session.user.id]
             );
             const user = rows[0];
@@ -24,7 +24,7 @@ function requireAuth(pool) {
             request.user = {
                 id: user.id,
                 name: user.name,
-                email: user.email,
+                username: user.username,
                 role: user.role
             };
             return next();
